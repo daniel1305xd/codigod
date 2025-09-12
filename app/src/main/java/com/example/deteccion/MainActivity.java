@@ -8,8 +8,10 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.BitmapDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -36,6 +38,13 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.io.IOException;
 import java.text.BreakIterator;
 import java.util.List;
+
+
+import com.google.mlkit.vision.barcode.BarcodeScanner;
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions;
+import com.google.mlkit.vision.barcode.BarcodeScanning;
+import com.google.mlkit.vision.barcode.common.Barcode;
+
 
 public class MainActivity extends AppCompatActivity  implements OnSuccessListener<Text>, OnFailureListener {
 
@@ -173,6 +182,105 @@ public class MainActivity extends AppCompatActivity  implements OnSuccessListene
                 .addOnFailureListener(this);
 
     }
+
+    private void buscarEnGoogle(String query) {
+        try {
+            String url = "https://www.google.com/search?q=" + Uri.encode(query);
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(intent);
+        } catch (Exception e) {
+            Log.e("BUSQUEDA_GOOGLE", "No se pudo abrir Google: " + e.getMessage());
+        }
+    }
+
+    public void Codigosfx(View v) {
+        if (mSelectedImage == null) {
+            txtResults.setText("Primero selecciona o toma una imagen.");
+            return;
+        }
+
+        // Aseguramos que el formato del bitmap sea compatible
+        if (mSelectedImage.getConfig() != Bitmap.Config.ARGB_8888) {
+            mSelectedImage = mSelectedImage.copy(Bitmap.Config.ARGB_8888, true);
+        }
+
+        InputImage image = InputImage.fromBitmap(mSelectedImage, 0);
+
+        BarcodeScannerOptions options =
+                new BarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+                        .build();
+
+        BarcodeScanner scanner = BarcodeScanning.getClient(options);
+
+        scanner.process(image)
+                .addOnSuccessListener(new OnSuccessListener<List<Barcode>>() {
+                    @Override
+                    public void onSuccess(List<Barcode> barcodes) {
+                        if (barcodes.isEmpty()) {
+                            txtResults.setText("No se detectaron códigos.");
+                        } else {
+                            StringBuilder resultText = new StringBuilder();
+                            for (Barcode barcode : barcodes) {
+                                String tipo = getFormatName(barcode.getFormat());
+                                String valor = barcode.getRawValue();
+
+                                resultText.append("Tipo: ").append(tipo).append("\n");
+
+                                if (valor != null && !valor.isEmpty()) {
+                                    resultText.append("Contenido: ").append(valor).append("\n\n");
+
+                                    // Si es una URL, abre el enlace directamente
+                                    if (barcode.getValueType() == Barcode.TYPE_URL) {
+                                        String url = barcode.getUrl().getUrl();
+                                        abrirEnlace(url);
+                                    } else {
+                                        // Si no es URL, buscar automáticamente en Google
+                                        buscarEnGoogle(valor);
+                                    }
+                                } else {
+                                    resultText.append("Contenido no disponible\n\n");
+                                }
+                            }
+                            txtResults.setText(resultText.toString());
+                        }
+                    }
+                })
+                .addOnFailureListener(e -> {
+                    txtResults.setText("Error al procesar imagen: " + e.getMessage());
+                });
+    }
+
+
+    // Método para abrir una URL en el navegador
+    private void abrirEnlace(String url) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setData(android.net.Uri.parse(url));
+        startActivity(intent);
+    }
+
+    // Método auxiliar para mostrar el tipo de código en texto legible
+    private String getFormatName(int format) {
+        switch (format) {
+            case Barcode.FORMAT_QR_CODE: return "QR Code";
+            case Barcode.FORMAT_AZTEC: return "Aztec";
+            case Barcode.FORMAT_CODE_128: return "Code 128";
+            case Barcode.FORMAT_CODE_39: return "Code 39";
+            case Barcode.FORMAT_CODE_93: return "Code 93";
+            case Barcode.FORMAT_CODABAR: return "Codabar";
+            case Barcode.FORMAT_DATA_MATRIX: return "Data Matrix";
+            case Barcode.FORMAT_EAN_13: return "EAN-13";
+            case Barcode.FORMAT_EAN_8: return "EAN-8";
+            case Barcode.FORMAT_ITF: return "ITF";
+            case Barcode.FORMAT_PDF417: return "PDF417";
+            case Barcode.FORMAT_UPC_A: return "UPC-A";
+            case Barcode.FORMAT_UPC_E: return "UPC-E";
+            default: return "Desconocido";
+        }
+    }
+
+
+
 }
 
 
